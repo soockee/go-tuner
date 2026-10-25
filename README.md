@@ -9,7 +9,7 @@
 - Signal handling for graceful shutdown
 
 ## Requirements
-- Go 1.23.1 or later
+- Go 1.27.3 (the module declares Go 1.27.0 and pins the Go 1.27.3 toolchain)
 - A compatible audio input device
 
 ## Installation

@@ -1,6 +1,8 @@
 module github.com/soockee/go-tuner
 
-go 1.23.1
+go 1.27.0
+
+toolchain go1.27.3
 
 require github.com/soockee/go-record v0.1.0
 
