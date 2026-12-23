@@ -6,7 +6,7 @@ toolchain go1.27.3
 
 require (
 	github.com/moutend/go-wca v0.3.0
-	github.com/soockee/go-record v0.1.1-0.20261223085421-d6b7a4f5c5b3
+	github.com/soockee/go-record v0.2.0
 	github.com/wailsapp/wails/v2 v2.17.4
 )
 
