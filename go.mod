@@ -6,13 +6,12 @@ toolchain go1.27.3
 
 require (
 	github.com/moutend/go-wca v0.3.0
-	github.com/soockee/go-record v0.1.0
+	github.com/soockee/go-record v0.1.1-0.20261223085421-d6b7a4f5c5b3
 	github.com/wailsapp/wails/v2 v2.17.4
 )
 
 require (
 	git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3 // indirect
-	github.com/DylanMeeus/GoAudio v0.13.1 // indirect
 	github.com/bep/debounce v1.2.1 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect

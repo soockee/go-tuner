@@ -49,7 +49,16 @@ Choose the input at the bottom of the window. *Hear yourself* plays the instrume
 
 The window uses [Wails](https://wails.io) and needs the WebView2 Runtime, which is part of Windows 11.
 
-## Release builds
+## Releases
+
+Every pull request builds both programs and keeps them as a workflow artifact. Pushing a version tag also publishes them as a GitHub release:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+To build them locally:
 
 ```sh
 go build -trimpath -ldflags "-s -w" -o dist/go-tuner.exe .
