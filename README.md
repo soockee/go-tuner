@@ -1,11 +1,12 @@
 # go-tuner
 
 ## Overview
-`go-tuner` is a Go-based audio tuner application that uses WASAPI for audio capture. It captures audio from a specified input device, processes the audio data using FFT (Fast Fourier Transform), and detects the dominant pitch frequency.
+`go-tuner` is a Go-based audio tuner application that listens to an instrument and shows the note being played in the terminal, and how far it is out of tune. It detects the pitch with the YIN algorithm.
 
 ## Features
-- Audio capture using WASAPI
-- Real-time pitch detection
+- Note, octave, cents and frequency, updated 20 times per second
+- Range from 28 Hz to 1400 Hz, which covers bass and guitar
+- Capture using WASAPI, or ASIO to hear the instrument while tuning
 - Signal handling for graceful shutdown
 
 ## Requirements
@@ -25,16 +26,37 @@
     ```
 
 ## Usage
-1. Run the application:
-    ```sh
-    go run main.go
-    ```
 
-2. The application will start capturing audio from the specified input device and print the detected pitch frequency to the console.
+Play one string at a time. The needle shows flat or sharp, and the display turns green within 5 cents of the note (A4 = 440 Hz).
 
-## Configuration
-- The input device is currently hardcoded as `"Analogue 1 + 2 (Focusrite USB Audio)"`. You can change this in the `main.go` file.
-- Sample Rate is also hardcoded to 48000 hz.
+### Terminal
+
+```sh
+go run .            # listen only
+go run . -asio 32   # also hear the instrument on the headphones
+go run . -list      # show the available devices and ASIO drivers
+```
+
+Choose another input with `-device "name"`, or with `-asio 32 -driver "name"`. Stop with Ctrl+C.
+
+### Desktop app
+
+```sh
+go run -tags desktop,production ./desktop
+```
+
+Choose the input at the bottom of the window. The ASIO entries also play the instrument on the headphones, with the buffer size set in the driver's control panel.
+
+The window uses [Wails](https://wails.io) and needs the WebView2 Runtime, which is part of Windows 11.
+
+## Release builds
+
+```sh
+go build -trimpath -ldflags "-s -w" -o dist/go-tuner.exe .
+go build -trimpath -tags desktop,production -ldflags "-s -w -H windowsgui" -o dist/go-tuner-desktop.exe ./desktop
+```
+
+Both run on Windows only, because `go-record` uses WASAPI and ASIO.
 
 ## License
 This project is licensed under the MIT License.
