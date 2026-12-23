@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tuner</title>
+<style>
+  :root {
+    --stage: #08090a; --off: #1d2124; --text: #f4f6f7; --quiet: #9aa3a9;
+    --away: #ff8a1f; --tuned: #35f28a; --error: #ff9d8a;
+    --u: min(1vh, .62vw); /* everything scales with the window */
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    height: 100vh; overflow: hidden; user-select: none;
+    display: grid; grid-template-rows: 1fr auto auto;
+    background: var(--stage); color: var(--text);
+    font-family: Bahnschrift, "Segoe UI", sans-serif;
+    transition: background .15s;
+  }
+  .in-tune { background: #06271a; }
+
+  #stage { display: grid; align-content: center; justify-items: center; transition: opacity .3s; }
+  .held #stage, .held #bar { opacity: .35; }
+  #note { position: relative; font-size: calc(52 * var(--u)); line-height: .95; font-weight: 700; }
+  #note span { position: absolute; left: 100%; font-weight: 400; color: var(--quiet); }
+  #note #accidental { top: 0; color: inherit; font-size: calc(22 * var(--u)); line-height: 1.2; }
+  #octave { bottom: 0; font-size: calc(14 * var(--u)); line-height: 1.6; padding-left: calc(1 * var(--u)); }
+  .in-tune #note { color: var(--tuned); }
+  .idle #note { color: var(--off); }
+  #hint { font-size: calc(7 * var(--u)); font-weight: 600; }
+  #numbers { font-size: calc(3.6 * var(--u)); color: var(--quiet); min-height: 1.4em; margin-top: calc(1 * var(--u)); font-variant-numeric: tabular-nums; }
+  #error { max-width: 90vw; font-size: max(14px, calc(2.6 * var(--u))); color: var(--error); text-align: center; user-select: text; overflow-wrap: anywhere; }
+
+  #bar { display: flex; gap: .8vw; height: calc(15 * var(--u)); padding: 0 3vw; transition: opacity .3s; }
+  #bar i { flex: 1; border-radius: 4px; background: var(--off); transition: background .08s; }
+  #bar i.center { flex: 2.2; }
+  #bar i.lit { background: var(--away); }
+  .in-tune #bar i.center { background: var(--tuned); box-shadow: 0 0 calc(6 * var(--u)) var(--tuned); }
+
+  footer { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 14px 3vw; font-size: 14px; color: var(--quiet); }
+  footer > div { min-width: 0; }
+  label { display: block; margin-bottom: 4px; }
+  select {
+    width: 100%; padding: 8px 10px; font: inherit; text-overflow: ellipsis;
+    color: var(--text); background: #14171a; border: 1px solid #50585e; border-radius: 6px;
+  }
+  select:disabled { color: var(--quiet); border-color: var(--off); }
+  select:focus-visible { outline: 2px solid var(--tuned); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body class="idle">
+  <main id="stage">
+    <div id="note"><b id="letter">–</b><span id="accidental"></span><span id="octave"></span></div>
+    <div id="hint">Play a string</div>
+    <div id="numbers"></div>
+    <div id="error" role="alert"></div>
+  </main>
+
+  <div id="bar" aria-hidden="true"></div>
+
+  <footer>
+    <div>
+      <label for="input">Input</label>
+      <select id="input"></select>
+    </div>
+    <div>
+      <label for="output">Hear yourself</label>
+      <select id="output"><option value="">Off</option></select>
+    </div>
+  </footer>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const IN_TUNE = 5;    // cents, as in the tuner package
+  const SIDE = 10;      // lights on each side of the center
+  const HOLD_MS = 2500; // how long the last note stays after the string fades
+
+  for (let i = -SIDE; i <= SIDE; i++) {
+    const light = document.createElement('i');
+    if (i === 0) light.className = 'center';
+    $('bar').append(light);
+  }
+  const lights = [...$('bar').children];
+  const state = document.body.classList;
+  let holdTimer = 0;
+
+  // The lights reach from the center towards the side the note is off to, and
+  // get fewer as it comes closer.
+  function show(r) {
+    const playing = r.freq > 0;
+    const inTune = playing && Math.abs(r.cents) <= IN_TUNE;
+    const count = !playing || inTune ? 0 : Math.ceil((Math.abs(r.cents) - IN_TUNE) / (50 - IN_TUNE) * SIDE);
+    lights.forEach((light, i) => {
+      const offset = (i - SIDE) * Math.sign(r.cents);
+      light.classList.toggle('lit', offset > 0 && offset <= count);
+    });
+    state.remove('held');
+    state.toggle('idle', !playing);
+    state.toggle('in-tune', inTune);
+    $('letter').textContent = playing ? r.note[0] : '–';
+    $('accidental').textContent = playing && r.note[1] ? '♯' : '';
+    $('octave').textContent = playing ? r.octave : '';
+    $('hint').textContent = !playing ? 'Play a string' : inTune ? 'In tune' : r.cents < 0 ? 'Tune up' : 'Tune down';
+    const cents = Math.round(r.cents);
+    $('numbers').textContent = playing ? `${cents > 0 ? '+' : ''}${cents} cents, ${r.freq.toFixed(1)} Hz` : '';
+  }
+
+  const silence = { freq: 0, note: '', octave: 0, cents: 0 };
+
+  function showReading(r) {
+    $('error').textContent = '';
+    if (r.freq > 0) {
+      clearTimeout(holdTimer);
+      holdTimer = 0;
+      show(r);
+    } else if (!holdTimer && !state.contains('idle')) {
+      state.add('held');
+      holdTimer = setTimeout(reset, HOLD_MS);
+    }
+  }
+
+  function reset() {
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+    show(silence);
+  }
+
+  function showError(message) {
+    reset();
+    $('hint').textContent = 'No sound from this input';
+    $('error').textContent = message;
+  }
+
+  async function setup() {
+    window.runtime.EventsOn('reading', showReading);
+    window.runtime.EventsOn('audio-error', showError);
+    const { devices, drivers } = await window.go.main.App.GetSources();
+    const input = $('input'), output = $('output');
+    for (const name of devices ?? []) input.add(new Option(name, name));
+    for (const name of drivers ?? []) output.add(new Option(name, name));
+    if (!drivers?.length) {
+      output.options[0].text = 'Needs an interface with ASIO';
+      output.disabled = true;
+    }
+
+    const choose = (select, wanted) => {
+      const option = [...select.options].find(wanted);
+      if (option) option.selected = true;
+      return option;
+    };
+    // Without an earlier choice, prefer an audio interface over webcams and headsets.
+    choose(input, o => o.value === localStorage.input) || choose(input, o => /focusrite/i.test(o.value));
+    choose(output, o => o.value === localStorage.output);
+
+    // An ASIO driver plays only what comes in on the same interface, so it
+    // replaces the input while it is on.
+    const fromInterface = new Option('Same interface as output', '');
+    let chosenInput = input.value;
+    const start = () => {
+      const driver = output.value;
+      fromInterface.remove();
+      if (driver) input.add(fromInterface);
+      input.value = driver ? '' : chosenInput;
+      input.disabled = Boolean(driver);
+      reset();
+      $('error').textContent = '';
+      if (!driver && !chosenInput) return showError('Connect a microphone or audio interface, then restart the tuner.');
+      window.go.main.App.Listen(driver || chosenInput, Boolean(driver)).catch(e => showError(String(e)));
+    };
+    input.addEventListener('change', () => {
+      chosenInput = localStorage.input = input.value;
+      start();
+    });
+    output.addEventListener('change', () => {
+      localStorage.output = output.value;
+      start();
+    });
+    start();
+  }
+  setup().catch(e => showError(String(e)));
+</script>
+</body>
+</html>

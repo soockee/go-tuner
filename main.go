@@ -1,134 +1,78 @@
+// Command go-tuner is an instrument tuner for the terminal.
 package main
 
 import (
-	"bytes"
 	"context"
-	"encoding/binary"
+	"flag"
 	"fmt"
-	"log"
 	"log/slog"
-	"math/cmplx"
+	"math"
 	"os"
 	"os/signal"
-	"sync"
-	"time"
+	"strings"
 
 	"github.com/soockee/go-record"
-	"gonum.org/v1/gonum/dsp/fourier"
+	"github.com/soockee/go-tuner/internal/tuner"
 )
 
+const meterSide = 20 // characters left and right of the center
+
 func main() {
-	stream := record.NewAudioStream()
-	ctx, _ := setupSignalHandling()
+	list := flag.Bool("list", false, "list the available devices and ASIO drivers")
+	device := flag.String("device", "Analogue 1 + 2 (Focusrite USB Audio)", "recording device to listen to")
+	asioFrames := flag.Int("asio", 0, "also play the instrument on the headphones, with this ASIO buffer size such as 32")
+	driver := flag.String("driver", "Focusrite USB ASIO", "ASIO driver to use with -asio")
+	flag.Parse()
 
-	var wg sync.WaitGroup
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
 
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		record.Capture(stream, "Analogue 1 + 2 (Focusrite USB Audio)", ctx)
-	}()
-	go func() {
-		defer wg.Done()
-		analyze(stream, ctx)
-	}()
-	wg.Wait()
-}
-
-func analyze(stream *record.AudioStream, ctx context.Context) {
-	// format, err := record.GetFormat("Analogue 1 + 2 (Focusrite USB Audio)")
-	// if err != nil {
-	// 	fmt.Println(err)
-	// }
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		default:
-			time.Sleep(15 * time.Millisecond)
-			data := stream.Read()
-			data = readLastBytes(data, 48000)
-			buffer, err := bytesToFloat32(data)
-			if err != nil {
-				fmt.Println(err)
-			}
-			if err != nil {
-				log.Printf("Error reading audio: %v", err)
-				continue
-			}
-
-			pitch := processAudio(buffer) // Pass the buffer directly
-			fmt.Printf("Detected pitch: %f Hz\n", pitch)
-		}
+	show := func(r tuner.Reading) { fmt.Print("\r" + render(r) + "\x1b[K") }
+	var err error
+	switch {
+	case *list:
+		err = printDevices()
+	case *asioFrames != 0:
+		err = tuner.ListenASIO(ctx, *driver, *asioFrames, show)
+	default:
+		err = tuner.ListenWASAPI(ctx, *device, show)
 	}
-}
-
-func readLastBytes(buffer []byte, n int) []byte {
-	if len(buffer) < n {
-		return buffer
-	}
-	return buffer[len(buffer)-n:]
-}
-
-func setupSignalHandling() (context.Context, context.CancelFunc) {
-	ctx, cancel := context.WithCancel(context.Background())
-
-	// Catch OS signals like Ctrl+C
-	signalChan := make(chan os.Signal, 1)
-	signal.Notify(signalChan, os.Interrupt)
-
-	go func() {
-		<-signalChan
-		slog.Info("SIGINT received, shutting down...")
-		cancel()
-	}()
-
-	return ctx, cancel
-}
-
-func processAudio(in []float32) float64 {
-	// Convert float32 to float64 for FFT
-	data := make([]float64, len(in))
-	for i, v := range in {
-		data[i] = float64(v)
-	}
-	if len(data) == 0 {
-		return 0
-	}
-
-	// Create an FFT plan
-	fft := fourier.NewFFT(len(data))
-	// This performs the FFT and returns complex coefficients
-	coeff := fft.Coefficients(nil, data)
-
-	// Find dominant frequency
-	return findDominantFrequency(coeff)
-}
-
-func findDominantFrequency(coeff []complex128) float64 {
-	maxVal := 0.0
-	var maxIdx int
-	for i, v := range coeff {
-		if abs := cmplx.Abs(v); abs > maxVal {
-			maxVal = abs
-			maxIdx = i
-		}
-	}
-	sampleRate := 48000 // Define as per your setup
-	// Calculate frequency
-	return float64(maxIdx) * float64(sampleRate) / float64(len(coeff))
-}
-
-func bytesToFloat32(data []byte) ([]float32, error) {
-	if len(data)%4 != 0 {
-		return nil, fmt.Errorf("invalid byte slice length")
-	}
-	floatData := make([]float32, len(data)/4)
-	buf := bytes.NewReader(data)
-	err := binary.Read(buf, binary.LittleEndian, &floatData)
+	fmt.Println()
 	if err != nil {
-		return nil, fmt.Errorf("failed to convert bytes to float32: %w", err)
+		slog.Error("Tuner stopped, use -list to see the available devices", slog.Any("error", err))
+		os.Exit(1)
 	}
-	return floatData, nil
+}
+
+func printDevices() error {
+	devices, err := record.CaptureDevices()
+	if err != nil {
+		return err
+	}
+	drivers, err := record.ASIODrivers()
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Recording devices (-device):\n  %s\n\nASIO drivers (-driver, with -asio):\n  %s\n",
+		strings.Join(devices, "\n  "), strings.Join(drivers, "\n  "))
+	return nil
+}
+
+// render draws one line: note, needle between flat and sharp, cents, frequency.
+func render(r tuner.Reading) string {
+	meter := []rune(strings.Repeat("-", meterSide) + "|" + strings.Repeat("-", meterSide))
+	if r.Freq == 0 {
+		return fmt.Sprintf("  %-4s flat %s sharp   play a note", "--", string(meter))
+	}
+	meter[meterSide+int(math.Round(r.Cents*meterSide/50))] = '●'
+
+	color, hint := "\x1b[33m", "tune up" // yellow
+	switch {
+	case math.Abs(r.Cents) <= tuner.InTuneCents:
+		color, hint = "\x1b[32m", "in tune" // green
+	case r.Cents > 0:
+		hint = "tune down"
+	}
+	return fmt.Sprintf("  %s%-4s\x1b[0m flat %s%s\x1b[0m sharp  %+3.0f cents  %7.2f Hz  %s",
+		color, fmt.Sprint(r.Note, r.Octave), color, string(meter), r.Cents, r.Freq, hint)
 }
