@@ -5,104 +5,129 @@
 <title>Tuner</title>
 <style>
   :root {
-    --case: #23272b; --edge: #15181a; --face: #f1e7cd; --ink: #2a2620;
-    --faded: #6d6350; --label: #d9d4c7; --good: #1f7a4d; --lamp: #63e6a0; --bad: #ffb4a2;
+    --stage: #08090a; --off: #1d2124; --text: #f4f6f7; --quiet: #9aa3a9;
+    --away: #ff8a1f; --tuned: #35f28a; --error: #ff9d8a;
+    --u: min(1vh, .62vw); /* everything scales with the window */
   }
   * { box-sizing: border-box; margin: 0; }
   body {
-    height: 100vh; padding: 24px; display: flex; flex-direction: column; gap: 20px;
-    background: var(--case); color: var(--label); overflow: hidden; user-select: none;
+    height: 100vh; overflow: hidden; user-select: none;
+    display: grid; grid-template-rows: 1fr auto auto;
+    background: var(--stage); color: var(--text);
     font-family: Bahnschrift, "Segoe UI", sans-serif;
+    transition: background .15s;
   }
-  .dial { background: var(--face); border-radius: 10px; border: 6px solid var(--edge); transition: background .2s; }
-  .dial svg { display: block; width: 100%; }
-  .dial text { fill: var(--ink); font-family: inherit; text-anchor: middle; }
-  .tick { stroke: var(--ink); stroke-width: 2; }
-  .zone { fill: none; stroke: var(--good); stroke-width: 12; }
-  #needle { transform-origin: 220px 270px; transform: rotate(-50deg); transition: transform .12s ease-out; }
-  #needle line { stroke: #b3261e; stroke-width: 3; stroke-linecap: round; }
-  .in-tune .dial { background: #e4efd2; }
+  .in-tune { background: #06271a; }
 
-  .readout { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  #note { font-size: 132px; line-height: 1; font-weight: 600; color: #fff; }
-  #note sub { font-size: 44px; font-weight: 400; vertical-align: baseline; color: var(--label); }
-  .in-tune #note { color: var(--lamp); }
-  #hint { font-size: 22px; margin-top: 8px; }
-  #numbers { font-size: 16px; min-height: 22px; margin-top: 6px; font-variant-numeric: tabular-nums; }
-  #error { color: var(--bad); font-size: 15px; text-align: center; user-select: text; overflow-wrap: anywhere; }
-  #error:empty { display: none; }
+  #stage { display: grid; align-content: center; justify-items: center; transition: opacity .3s; }
+  .held #stage, .held #bar { opacity: .35; }
+  #note { position: relative; font-size: calc(52 * var(--u)); line-height: .95; font-weight: 700; }
+  #note span { position: absolute; left: 100%; font-weight: 400; color: var(--quiet); }
+  #note #accidental { top: 0; color: inherit; font-size: calc(22 * var(--u)); line-height: 1.2; }
+  #octave { bottom: 0; font-size: calc(14 * var(--u)); line-height: 1.6; padding-left: calc(1 * var(--u)); }
+  .in-tune #note { color: var(--tuned); }
+  .idle #note { color: var(--off); }
+  #hint { font-size: calc(7 * var(--u)); font-weight: 600; }
+  #numbers { font-size: calc(3.6 * var(--u)); color: var(--quiet); min-height: 1.4em; margin-top: calc(1 * var(--u)); font-variant-numeric: tabular-nums; }
+  #error { max-width: 90vw; font-size: max(14px, calc(2.6 * var(--u))); color: var(--error); text-align: center; user-select: text; overflow-wrap: anywhere; }
 
-  label { display: block; font-size: 14px; margin-bottom: 6px; }
+  #bar { display: flex; gap: .8vw; height: calc(15 * var(--u)); padding: 0 3vw; transition: opacity .3s; }
+  #bar i { flex: 1; border-radius: 4px; background: var(--off); transition: background .08s; }
+  #bar i.center { flex: 2.2; }
+  #bar i.lit { background: var(--away); }
+  .in-tune #bar i.center { background: var(--tuned); box-shadow: 0 0 calc(6 * var(--u)) var(--tuned); }
+
+  footer { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 14px 3vw; font-size: 14px; color: var(--quiet); }
+  footer > div { min-width: 0; }
+  label { display: block; margin-bottom: 4px; }
   select {
-    width: 100%; padding: 10px 12px; font: inherit; font-size: 15px;
-    color: #fff; background: var(--edge); border: 1px solid #59616a; border-radius: 6px;
+    width: 100%; padding: 8px 10px; font: inherit; text-overflow: ellipsis;
+    color: var(--text); background: #14171a; border: 1px solid #50585e; border-radius: 6px;
   }
-  select:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
-  @media (prefers-reduced-motion: reduce) { #needle, .dial { transition: none; } }
+  select:disabled { color: var(--quiet); border-color: var(--off); }
+  select:focus-visible { outline: 2px solid var(--tuned); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
-<body>
-  <div class="dial">
-    <svg viewBox="0 0 440 210" aria-hidden="true">
-      <g id="scale"></g>
-      <text x="62" y="190" font-size="17">Flat</text>
-      <text x="378" y="190" font-size="17">Sharp</text>
-      <g id="needle"><line x1="220" y1="270" x2="220" y2="62"/></g>
-    </svg>
-  </div>
-
-  <main class="readout">
-    <div id="note">–</div>
+<body class="idle">
+  <main id="stage">
+    <div id="note"><b id="letter">–</b><span id="accidental"></span><span id="octave"></span></div>
     <div id="hint">Play a string</div>
     <div id="numbers"></div>
     <div id="error" role="alert"></div>
   </main>
 
-  <div>
-    <label for="source">Instrument input</label>
-    <select id="source"></select>
-  </div>
+  <div id="bar" aria-hidden="true"></div>
+
+  <footer>
+    <div>
+      <label for="input">Input</label>
+      <select id="input"></select>
+    </div>
+    <div>
+      <label for="output">Hear yourself</label>
+      <select id="output"><option value="">Off</option></select>
+    </div>
+  </footer>
 
 <script>
   const $ = id => document.getElementById(id);
-  const IN_TUNE = 5;            // cents, as in the tuner package
-  const angle = cents => cents * 0.8; // 50 cents is 40 degrees
+  const IN_TUNE = 5;    // cents, as in the tuner package
+  const SIDE = 10;      // lights on each side of the center
+  const HOLD_MS = 2500; // how long the last note stays after the string fades
 
-  // The scale: a tick every 5 cents, a number every 25, green around the center.
-  const at = (cents, radius) => {
-    const a = angle(cents) * Math.PI / 180;
-    return [220 + radius * Math.sin(a), 270 - radius * Math.cos(a)].map(v => v.toFixed(1));
-  };
-  let scale = `<path class="zone" d="M${at(-IN_TUNE, 204)} A204 204 0 0 1 ${at(IN_TUNE, 204)}"/>`;
-  for (let c = -50; c <= 50; c += 5) {
-    const [x1, y1] = at(c, 210), [x2, y2] = at(c, c % 25 ? 200 : 192);
-    scale += `<line class="tick" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
-    if (c % 25 === 0) {
-      const [x, y] = at(c, 224);
-      scale += `<text x="${x}" y="${y}" font-size="16">${c > 0 ? '+' : ''}${c}</text>`;
-    }
+  for (let i = -SIDE; i <= SIDE; i++) {
+    const light = document.createElement('i');
+    if (i === 0) light.className = 'center';
+    $('bar').append(light);
   }
-  $('scale').innerHTML = scale;
+  const lights = [...$('bar').children];
+  const state = document.body.classList;
+  let holdTimer = 0;
 
-  function showReading(r) {
-    $('error').textContent = '';
+  // The lights reach from the center towards the side the note is off to, and
+  // get fewer as it comes closer.
+  function show(r) {
     const playing = r.freq > 0;
     const inTune = playing && Math.abs(r.cents) <= IN_TUNE;
-    document.body.classList.toggle('in-tune', inTune);
-    $('needle').style.transform = `rotate(${playing ? angle(r.cents) : -50}deg)`;
-    $('note').textContent = playing ? r.note.replace('#', '♯') : '–';
-    if (playing) {
-      const octave = document.createElement('sub');
-      octave.textContent = r.octave;
-      $('note').append(octave);
-    }
+    const count = !playing || inTune ? 0 : Math.ceil((Math.abs(r.cents) - IN_TUNE) / (50 - IN_TUNE) * SIDE);
+    lights.forEach((light, i) => {
+      const offset = (i - SIDE) * Math.sign(r.cents);
+      light.classList.toggle('lit', offset > 0 && offset <= count);
+    });
+    state.remove('held');
+    state.toggle('idle', !playing);
+    state.toggle('in-tune', inTune);
+    $('letter').textContent = playing ? r.note[0] : '–';
+    $('accidental').textContent = playing && r.note[1] ? '♯' : '';
+    $('octave').textContent = playing ? r.octave : '';
     $('hint').textContent = !playing ? 'Play a string' : inTune ? 'In tune' : r.cents < 0 ? 'Tune up' : 'Tune down';
     const cents = Math.round(r.cents);
     $('numbers').textContent = playing ? `${cents > 0 ? '+' : ''}${cents} cents, ${r.freq.toFixed(1)} Hz` : '';
   }
 
+  const silence = { freq: 0, note: '', octave: 0, cents: 0 };
+
+  function showReading(r) {
+    $('error').textContent = '';
+    if (r.freq > 0) {
+      clearTimeout(holdTimer);
+      holdTimer = 0;
+      show(r);
+    } else if (!holdTimer && !state.contains('idle')) {
+      state.add('held');
+      holdTimer = setTimeout(reset, HOLD_MS);
+    }
+  }
+
+  function reset() {
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+    show(silence);
+  }
+
   function showError(message) {
-    showReading({ freq: 0 });
+    reset();
     $('hint').textContent = 'No sound from this input';
     $('error').textContent = message;
   }
@@ -111,30 +136,46 @@
     window.runtime.EventsOn('reading', showReading);
     window.runtime.EventsOn('audio-error', showError);
     const { devices, drivers } = await window.go.main.App.GetSources();
-    const group = (label, names, asio) => {
-      if (!names?.length) return;
-      const g = document.createElement('optgroup');
-      g.label = label;
-      for (const name of names) {
-        const o = new Option(name, name);
-        o.dataset.asio = asio ? '1' : '';
-        g.append(o);
-      }
-      $('source').append(g);
-    };
-    group('Listen only', devices, false);
-    group('Listen and play through headphones (ASIO)', drivers, true);
+    const input = $('input'), output = $('output');
+    for (const name of devices ?? []) input.add(new Option(name, name));
+    for (const name of drivers ?? []) output.add(new Option(name, name));
+    if (!drivers?.length) {
+      output.options[0].text = 'Needs an interface with ASIO';
+      output.disabled = true;
+    }
 
-    const start = () => {
-      const o = $('source').selectedOptions[0];
-      if (!o) return showError('Connect a microphone or audio interface, then restart the tuner.');
-      showReading({ freq: 0 });
-      window.go.main.App.Listen(o.value, o.dataset.asio === '1').catch(e => showError(String(e)));
+    const choose = (select, wanted) => {
+      const option = [...select.options].find(wanted);
+      if (option) option.selected = true;
+      return option;
     };
-    // Prefer an audio interface's own input over webcams and headsets.
-    const preferred = [...$('source').options].find(o => !o.dataset.asio && /focusrite/i.test(o.value));
-    if (preferred) preferred.selected = true;
-    $('source').addEventListener('change', start);
+    // Without an earlier choice, prefer an audio interface over webcams and headsets.
+    choose(input, o => o.value === localStorage.input) || choose(input, o => /focusrite/i.test(o.value));
+    choose(output, o => o.value === localStorage.output);
+
+    // An ASIO driver plays only what comes in on the same interface, so it
+    // replaces the input while it is on.
+    const fromInterface = new Option('Same interface as output', '');
+    let chosenInput = input.value;
+    const start = () => {
+      const driver = output.value;
+      fromInterface.remove();
+      if (driver) input.add(fromInterface);
+      input.value = driver ? '' : chosenInput;
+      input.disabled = Boolean(driver);
+      reset();
+      $('error').textContent = '';
+      if (!driver && !chosenInput) return showError('Connect a microphone or audio interface, then restart the tuner.');
+      window.go.main.App.Listen(driver || chosenInput, Boolean(driver)).catch(e => showError(String(e)));
+    };
+    input.addEventListener('change', () => {
+      chosenInput = localStorage.input = input.value;
+      start();
+    });
+    output.addEventListener('change', () => {
+      localStorage.output = output.value;
+      start();
+    });
     start();
   }
   setup().catch(e => showError(String(e)));

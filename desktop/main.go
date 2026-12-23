@@ -35,12 +35,14 @@ type App struct {
 func main() {
 	app := &App{stop: func() {}}
 	err := wails.Run(&options.App{
-		Title:         "Tuner",
-		Width:         520,
-		Height:        660,
-		DisableResize: true,
-		AssetServer:   &assetserver.Options{Assets: assets},
-		OnStartup:     func(ctx context.Context) { app.ctx = ctx },
+		Title:            "Tuner",
+		Width:            860,
+		Height:           560,
+		MinWidth:         480,
+		MinHeight:        360,
+		BackgroundColour: options.NewRGB(8, 9, 10), // as the page, so it does not flash white
+		AssetServer:      &assetserver.Options{Assets: assets},
+		OnStartup:        func(ctx context.Context) { app.ctx = ctx },
 		OnShutdown: func(context.Context) {
 			app.mu.Lock()
 			defer app.mu.Unlock()

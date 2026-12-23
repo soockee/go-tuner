@@ -27,7 +27,7 @@
 
 ## Usage
 
-Play one string at a time. The needle shows flat or sharp, and the display turns green within 5 cents of the note (A4 = 440 Hz).
+Play one string at a time. The display shows flat or sharp and turns green within 5 cents of the note (A4 = 440 Hz).
 
 ### Terminal
 
@@ -45,7 +45,7 @@ Choose another input with `-device "name"`, or with `-asio 32 -driver "name"`. S
 go run -tags desktop,production ./desktop
 ```
 
-Choose the input at the bottom of the window. The ASIO entries also play the instrument on the headphones, with the buffer size set in the driver's control panel.
+Choose the input at the bottom of the window. *Hear yourself* plays the instrument on an interface with an ASIO driver, with the buffer size set in the driver's control panel. It uses the inputs of that same interface. The app remembers both choices.
 
 The window uses [Wails](https://wails.io) and needs the WebView2 Runtime, which is part of Windows 11.
 
@@ -54,6 +54,12 @@ The window uses [Wails](https://wails.io) and needs the WebView2 Runtime, which 
 ```sh
 go build -trimpath -ldflags "-s -w" -o dist/go-tuner.exe .
 go build -trimpath -tags desktop,production -ldflags "-s -w -H windowsgui" -o dist/go-tuner-desktop.exe ./desktop
+```
+
+The app icon is `desktop/icon.png`. After changing it, run this in `desktop`:
+
+```sh
+go run github.com/tc-hib/go-winres@latest make --in winres.json --arch amd64 --out rsrc
 ```
 
 Both run on Windows only, because `go-record` uses WASAPI and ASIO.
