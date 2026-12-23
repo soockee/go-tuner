@@ -8,7 +8,7 @@
 ![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?style=flat-square&logo=go&logoColor=white)
 ![Windows](https://img.shields.io/badge/Platform-Windows-0078D4?style=flat-square)
 
-A bass and guitar tuner for Windows, as a desktop app and for the terminal.
+A free bass and guitar tuner for Windows, as a desktop app and for the terminal.
 
 [Features](#features) • [Get started](#get-started) • [Hear yourself](#hear-yourself) • [Development](#development)
 
@@ -30,8 +30,8 @@ Download a program from the [latest release](https://github.com/soockee/go-tuner
 
 | Program | File |
 | --- | --- |
-| Desktop app | `go-tuner-desktop.exe` |
-| Terminal | `go-tuner.exe` |
+| Desktop app | [`go-tuner-desktop.exe`](https://github.com/soockee/go-tuner/releases/latest/download/go-tuner-desktop.exe) |
+| Terminal | [`go-tuner.exe`](https://github.com/soockee/go-tuner/releases/latest/download/go-tuner.exe) |
 
 > [!NOTE]
 > The files are not signed, so Windows may show a warning the first time you start them. The desktop app needs the WebView2 Runtime, which is part of Windows 11.
